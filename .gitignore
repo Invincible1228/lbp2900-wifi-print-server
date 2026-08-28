@@ -1,5 +1,4 @@
-# Build artifacts
-captdriver/
+# Build artifacts (generated at compile time -- DO NOT vendor)
 build/
 *.o
 *.lo
@@ -7,6 +6,11 @@ build/
 Makefile.in
 .deps/
 .libs/
+
+# Ignore a stray top-level captdriver checkout, but KEEP the vendored source
+# (vendor/captdriver is intentionally shipped in the repo).
+captdriver/
+!vendor/captdriver/
 
 # OS junk
 .DS_Store

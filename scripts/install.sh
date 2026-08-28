@@ -14,11 +14,11 @@ set -euo pipefail
 
 # --- Config ----------------------------------------------------------------
 QUEUE_NAME="${QUEUE_NAME:-LBP2900}"
-CAPT_REPO="${CAPT_REPO:-https://github.com/ValdikSS/captdriver.git}"
-CAPT_BRANCH="${CAPT_BRANCH:-val}"
+CAPT_BRANCH="val"
 BUILD_DIR="${BUILD_DIR:-$HOME/captdriver}"
-# Fill in if auto-detection fails:
-FORCE_SERIAL="${FORCE_SERIAL:-}"   # e.g. 0000C3I4AHCG
+FORCE_SERIAL="${FORCE_SERIAL:-}"   # e.g. 0000C3I4AHCG (fill only if autodetect fails)
+# Preferred source: the vendored copy shipped in this repo (offline rebuildable).
+VENDORED_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/vendor/captdriver"
 
 log()  { printf '\033[1;34m[setup]\033[0m %s\n' "$*"; }
 err()  { printf '\033[1;31m[ERROR]\033[0m %s\n' "$*"; }
@@ -36,15 +36,20 @@ apt-get install -y -qq \
     libcups2-dev cups-ppdc ghostscript cups \
     || die "Dependency install failed"
 
-# --- 2. Build captdriver (ValdikSS fork, 'val' branch) --------------------
-if [[ ! -d "$BUILD_DIR/.git" ]]; then
-    log "Cloning captdriver ($CAPT_BRANCH branch)..."
-    git clone --branch "$CAPT_BRANCH" "$CAPT_REPO" "$BUILD_DIR"
+# --- 2. Get captdriver source (vendored copy preferred) --------------------
+SRC_DIR="$BUILD_DIR"
+if [[ -d "$VENDORED_SRC/src" ]]; then
+    log "Using vendored driver source: $VENDORED_SRC"
+    SRC_DIR="$VENDORED_SRC"
+elif [[ ! -d "$BUILD_DIR/.git" ]]; then
+    log "Vendored source not found; cloning $CAPT_BRANCH branch..."
+    git clone --branch "$CAPT_BRANCH" https://github.com/ValdikSS/captdriver.git "$BUILD_DIR"
 else
-    log "captdriver already cloned; pulling latest..."
+    log "Existing checkout found at $BUILD_DIR; pulling latest..."
     git -C "$BUILD_DIR" pull --ff-only || true
+    SRC_DIR="$BUILD_DIR"
 fi
-cd "$BUILD_DIR"
+cd "$SRC_DIR"
 
 if [[ ! -f Makefile ]]; then
     log "Running autoreconf + configure..."
@@ -67,8 +72,8 @@ install -o root -g root -m 0755 -D \
 make ppd 2>/dev/null || true
 
 PPD=""
-for cand in "$BUILD_DIR/ppd/CanonLBP-2900-3000.ppd" \
-           "$BUILD_DIR/Canon-LBP2900.ppd"; do
+for cand in "$SRC_DIR/ppd/CanonLBP-2900-3000.ppd" \
+           "$SRC_DIR/Canon-LBP2900.ppd"; do
     if [[ -f "$cand" ]]; then PPD="$cand"; break; fi
 done
 [[ -n "$PPD" ]] || die "Could not locate a PPD for the LBP2900"

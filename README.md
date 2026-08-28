@@ -68,7 +68,8 @@ sudo bash scripts/install.sh
 
 The script is **idempotent** — safe to re-run. It will:
 1. Install build dependencies.
-2. Clone + build the **ValdikSS fork** of `captdriver` (tuned for the LBP2900).
+2. Build the bundled **ValdikSS fork** of `captdriver` from `vendor/` (offline — no
+   GitHub needed) — tuned for the LBP2900.
 3. Install the `rastertocapt` filter into the CUPS filter directory.
 4. Detect the printer over USB and register the `LBP2900` queue with the right PPD.
 5. Enable CUPS sharing + remote access + avahi, and disable the conflicting `usblp`.
@@ -85,6 +86,9 @@ lbp2900-wifi-print-server/
 ├── README.md                        # you are here
 ├── scripts/
 │   └── install.sh                   # one-shot idempotent installer (the rebuild path)
+├── vendor/
+│   └── captdriver/                  # ★ vendored ValdikSS captdriver source ('val' branch)
+│                                    #   — the build uses THIS, so it works offline / no GitHub
 ├── docs/
 │   ├── architecture.md              # how CAPT + captdriver + CUPS work
 │   ├── windows-client.md            # connecting a Windows machine (Add device / IPP)
@@ -92,6 +96,21 @@ lbp2900-wifi-print-server/
 │   ├── troubleshooting.md           # error log, hangs, bluetooth/USB, quirks
 │   └── verification.md              # the checklists used to validate the setup
 └── LICENSE                          # MIT
+```
+
+## Driver provenance
+
+`vendor/captdriver/` is a snapshot of the **ValdikSS fork** of `captdriver`
+(`val` branch), the open-source reverse-engineered driver for CAPT Canon printers,
+tuned specifically for the LBP2900/3000/6000. `rastertocapt.c` builds the
+`rastertocapt` filter, and `canon-lbp.drv` compiles into the PPDs. It is bundled so
+the build runs completely offline. Upstream: <https://github.com/ValdikSS/captdriver>.
+To refresh the vendored snapshot:
+
+```bash
+git clone --branch val --depth 1 \
+  https://github.com/ValdikSS/captdriver.git vendor/captdriver
+rm -rf vendor/captdriver/.git
 ```
 
 ---
