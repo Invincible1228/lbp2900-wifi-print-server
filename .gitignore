@@ -1,0 +1,16 @@
+# Build artifacts
+captdriver/
+build/
+*.o
+*.lo
+*.la
+Makefile.in
+.deps/
+.libs/
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Local scratch
+*.log
