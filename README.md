@@ -1,111 +1,61 @@
-# Canon LBP2900 — WiFi Print Server (Bridged via Raspberry Pi)
+# LBP2900 WiFi Print Server
 
-Turn a USB-only **Canon LBP2900 / LBP2900B** laser printer into a **network printer**
-that every computer on your LAN can print to wirelessly, using a **Raspberry Pi 4B**
-as the receiving end.
+Wireless printing for the USB-only **Canon LBP2900 / LBP2900B** via a **Raspberry Pi**.
+Clients send standard IPP jobs; the Pi's `rastertocapt` filter (the open-source
+`captdriver`) converts them to the printer's native CAPT protocol. No Canon driver is
+needed on any client.
 
-No proprietary Canon daemon (`ccpd`). Uses the open-source reverse-engineered
-**`captdriver`** + **CUPS** on the Pi. Clients use their built-in IPP driver — **no
-Canon driver needs to be installed on any client**.
+Verified working end-to-end: Windows auto-discovery via mDNS + successful print.
 
-> **Status: WORKING.** Verified end-to-end: Windows `Add device` auto-discovered the
-> printer via mDNS and printed successfully. This repo is the reproducible record of
-> that working setup.
-
----
-
-## The winning architecture (why this design)
+## Architecture
 
 ```
-Windows / macOS / Linux client
-   │  sends a STANDARD print job (IPP) — no Canon driver needed
-   ▼
-Raspberry Pi (CUPS + captdriver)
-   │  CUPS rasterizes → rastertocapt → CAPT protocol
-   ▼
-Canon LBP2900  (over USB)
+Client (any OS) ──IPP──► CUPS + captdriver (Pi) ──USB──► LBP2900
 ```
 
-- **Rendering/compilation happens on the Pi's `rastertocapt` filter**, not the client.
-- Clients just talk IPP (or raw/LPR) to the Pi. Any OS with an IPP client can print.
-- This is **more robust** than a raw 9100 byte-relay, because CUPS handles the
-  CAPT session, job serialization between concurrent clients, and the bidirectional
-  USB status channel.
+Rendering happens on the Pi, not the client. CUPS handles the CAPT session, job
+serialization for concurrent clients, and the bidirectional USB status channel.
 
----
+**Why not an ESP32?** The classic ESP32 has no USB host at all; the S2/S3's ~320 KB
+RAM can't buffer a 600-dpi CAPT page (~1–8 MB). A full-Linux Pi is the correct tool.
 
-## What you need
+## Requirements
 
-| Item | Notes |
-|------|-------|
-| Canon LBP2900 / LBP2900B | USB-only printer, host-based **CAPT** protocol |
-| Raspberry Pi 4B (4 GB) | 💡 A Pi Zero 2 W also works for a single printer |
-| 32 GB (or any) microSD | Raspberry Pi OS Lite (headless, Debian-based) |
-| USB-A ↔ USB-B cable | Pi → printer (use a known-good data cable) |
-| Power for both | |
+- Canon LBP2900 / LBP2900B (USB, CAPT protocol)
+- Raspberry Pi (4B or Pi Zero 2 W) running Raspberry Pi OS Lite
+- USB-A to USB-B cable (known-good data cable)
 
-**Why not an ESP32?** The classic ESP32 has **no USB Host** at all (cannot talk to the
-printer over USB), and the ESP32-S2/S3's ~320 KB RAM is far too small to buffer a
-600-dpi CAPT page (~1–8 MB). A full-Linux Pi is the right tool.
+## Setup
 
----
-
-## Quick start
-
-Run the one-shot install script on the Pi:
+Run the installer on the Pi:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/<YOU>/<REPO>/main/scripts/install.sh)
-```
-
-Or locally:
-
-```bash
-git clone https://github.com/<YOU>/lbp2900-wifi-print-server
+git clone <this-repo>
 cd lbp2900-wifi-print-server
 sudo bash scripts/install.sh
 ```
 
-The script is **idempotent** — safe to re-run. It will:
-1. Install build dependencies.
-2. Build the bundled **ValdikSS fork** of `captdriver` from `vendor/` (offline — no
-   GitHub needed) — tuned for the LBP2900.
-3. Install the `rastertocapt` filter into the CUPS filter directory.
-4. Detect the printer over USB and register the `LBP2900` queue with the right PPD.
-5. Enable CUPS sharing + remote access + avahi, and disable the conflicting `usblp`.
+The script (idempotent) installs dependencies, builds `captdriver` from the bundled
+`vendor/` source, registers the `LBP2900` queue, and enables CUPS sharing + avahi.
+Then connect clients (see `docs/`).
 
-Then connect from Windows/macOS/Linux — see [docs/windows-client.md](docs/windows-client.md)
-for the Windows steps.
+## Contents
 
----
-
-## Repository layout
-
-```
-lbp2900-wifi-print-server/
-├── README.md                        # you are here
-├── scripts/
-│   └── install.sh                   # one-shot idempotent installer (the rebuild path)
-├── vendor/
-│   └── captdriver/                  # ★ vendored ValdikSS captdriver source ('val' branch)
-│                                    #   — the build uses THIS, so it works offline / no GitHub
-├── docs/
-│   ├── architecture.md              # how CAPT + captdriver + CUPS work
-│   ├── windows-client.md            # connecting a Windows machine (Add device / IPP)
-│   ├── mac-linux-client.md          # macOS & Linux clients
-│   ├── troubleshooting.md           # error log, hangs, bluetooth/USB, quirks
-│   └── verification.md              # the checklists used to validate the setup
-└── LICENSE                          # MIT
-```
+| Path | Purpose |
+|------|---------|
+| `scripts/install.sh` | One-shot, idempotent installer |
+| `vendor/captdriver/` | Bundled ValdikSS `captdriver` source (`val` branch) |
+| `docs/windows-client.md` | Windows client setup |
+| `docs/mac-linux-client.md` | macOS & Linux clients |
+| `docs/troubleshooting.md` | Debugging common failures |
+| `docs/verification.md` | Validation checklists |
 
 ## Driver provenance
 
 `vendor/captdriver/` is a snapshot of the **ValdikSS fork** of `captdriver`
-(`val` branch), the open-source reverse-engineered driver for CAPT Canon printers,
-tuned specifically for the LBP2900/3000/6000. `rastertocapt.c` builds the
-`rastertocapt` filter, and `canon-lbp.drv` compiles into the PPDs. It is bundled so
-the build runs completely offline. Upstream: <https://github.com/ValdikSS/captdriver>.
-To refresh the vendored snapshot:
+(open-source, reverse-engineered, tuned for the LBP2900). Upstream:
+<https://github.com/ValdikSS/captdriver>. Bundling it makes the build fully offline.
+Refresh with:
 
 ```bash
 git clone --branch val --depth 1 \
@@ -113,17 +63,6 @@ git clone --branch val --depth 1 \
 rm -rf vendor/captdriver/.git
 ```
 
----
-
-## Version / compatibility notes
-
-- **CUPS ≥ 2.4.17** includes the USB `DRAIN_OUTPUT` race-condition fix (OpenPrinting
-  #1461) that prevents hangs on image-heavy jobs. If your distro ships < 2.4.17 (e.g.
-  Debian trixie's 2.4.10), the **ValdikSS fork** contains its own workaround for that
-  race in the filter, which is why we use it. Do not pre-patch CUPS unless jobs
-  actually hang — see [docs/troubleshooting.md](docs/troubleshooting.md).
-
----
-
 ## License
-[MIT](LICENSE)
+
+MIT (note: `vendor/captdriver/` is GPL-3.0 as upstream).
